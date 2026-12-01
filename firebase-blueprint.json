@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "Section": {
+      "title": "Section",
+      "description": "A bird enclosure or water line monitored by AviAqua sensors.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier for the section.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer owning this section.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable section name, e.g. Section A.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "birdSpecies": {
+          "type": "string",
+          "description": "Species identifier or name assigned to this section.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "birdCount": {
+          "type": "integer",
+          "description": "Number of birds in this section."
+        },
+        "waterChangedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when drinking water was last changed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "birdSpecies",
+        "birdCount",
+        "waterChangedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Species": {
+      "title": "Species",
+      "description": "Bird species profile with farmer-verified safe drinking water parameter ranges.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier for the species entry.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer owning this species library entry.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Common name of the bird species.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "idealPhMin": {
+          "type": "number",
+          "description": "Minimum ideal pH entered from a trusted veterinary or agricultural source."
+        },
+        "idealPhMax": {
+          "type": "number",
+          "description": "Maximum ideal pH entered from a trusted veterinary or agricultural source."
+        },
+        "idealTdsMin": {
+          "type": "number",
+          "description": "Minimum ideal TDS (ppm) entered from a trusted source."
+        },
+        "idealTdsMax": {
+          "type": "number",
+          "description": "Maximum ideal TDS (ppm) entered from a trusted source."
+        },
+        "idealTempMin": {
+          "type": "number",
+          "description": "Minimum ideal water temperature (C) entered from a trusted source."
+        },
+        "idealTempMax": {
+          "type": "number",
+          "description": "Maximum ideal water temperature (C) entered from a trusted source."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Reference source or veterinarian note justifying the entered values.",
+          "maxLength": 500
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "True only after the user explicitly saves ranges with a source note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "notes",
+        "verified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Reading": {
+      "title": "Reading",
+      "description": "Water quality sensor measurement recorded from simulation or Arduino USB serial.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier for the reading.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Identifier of the parent section.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ph": {
+          "type": "number",
+          "description": "Measured pH value (0 to 14)."
+        },
+        "tds": {
+          "type": "number",
+          "description": "Measured Total Dissolved Solids in ppm."
+        },
+        "temperature": {
+          "type": "number",
+          "description": "Measured water temperature in Celsius."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reading was recorded."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["simulated", "sensor"],
+          "description": "Origin of the reading."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "sectionId",
+        "ph",
+        "tds",
+        "temperature",
+        "timestamp",
+        "source"
+      ]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Out-of-range alert log entry generated when a reading exits the species ideal range.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier for the alert.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Identifier of the section that triggered the alert.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parameter": {
+          "type": "string",
+          "enum": ["pH", "TDS", "Temperature"],
+          "description": "Parameter that breached the safe threshold."
+        },
+        "value": {
+          "type": "number",
+          "description": "Recorded reading value that caused the alert."
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable alert description.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the alert occurred."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "Whether the farmer has marked this alert resolved."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "sectionId",
+        "parameter",
+        "value",
+        "message",
+        "timestamp",
+        "resolved"
+      ]
+    }
+  },
+  "firestore": {
+    "/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/Section" },
+      "description": "Monitored bird farm sections owned by a farmer."
+    },
+    "/species/{speciesId}": {
+      "schema": { "$ref": "#/entities/Species" },
+      "description": "Species library documents with farmer-verified safe water ranges."
+    },
+    "/readings/{readingId}": {
+      "schema": { "$ref": "#/entities/Reading" },
+      "description": "Time-series pH, TDS, and temperature readings linked to sections."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/Alert" },
+      "description": "Water quality threshold alerts linked to sections."
+    }
+  }
+}

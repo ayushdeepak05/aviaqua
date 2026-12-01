@@ -1,0 +1,6 @@
+{
+  "name": "AviAqua",
+  "description": "Water quality monitoring and advisory dashboard for bird farmers — CMR Institute of Technology, Bengaluru.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

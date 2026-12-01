@@ -1,0 +1,243 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAccount() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'anonymous'
+      );
+    }
+
+    function isOwner(ownerId) {
+      return isVerifiedAccount() && request.auth.uid == ownerId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRangePair(data, minKey, maxKey, absMin, absMax) {
+      let hasMin = minKey in data && data[minKey] != null;
+      let hasMax = maxKey in data && data[maxKey] != null;
+      return (!hasMin && !hasMax) || (
+        hasMin && hasMax &&
+        data[minKey] is number &&
+        data[maxKey] is number &&
+        data[minKey] >= absMin &&
+        data[maxKey] <= absMax &&
+        data[minKey] <= data[maxKey]
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidSection(data, docId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'name', 'birdSpecies', 'birdCount',
+        'waterChangedAt', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'name', 'birdSpecies', 'birdCount',
+        'waterChangedAt', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.id == docId
+      && isValidId(data.ownerId)
+      && data.ownerId == request.auth.uid
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 64
+      && data.birdSpecies is string && data.birdSpecies.size() >= 1 && data.birdSpecies.size() <= 64
+      && data.birdCount is int && data.birdCount >= 1 && data.birdCount <= 100000
+      && data.waterChangedAt is timestamp
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidSpecies(data, docId) {
+      let hasAllRanges = (
+        ('idealPhMin' in data && data.idealPhMin != null) &&
+        ('idealPhMax' in data && data.idealPhMax != null) &&
+        ('idealTdsMin' in data && data.idealTdsMin != null) &&
+        ('idealTdsMax' in data && data.idealTdsMax != null) &&
+        ('idealTempMin' in data && data.idealTempMin != null) &&
+        ('idealTempMax' in data && data.idealTempMax != null)
+      );
+      return data.keys().hasAll([
+        'id', 'ownerId', 'name', 'notes', 'verified', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'name', 'notes', 'verified', 'createdAt', 'updatedAt',
+        'idealPhMin', 'idealPhMax', 'idealTdsMin', 'idealTdsMax', 'idealTempMin', 'idealTempMax'
+      ])
+      && isValidId(data.id)
+      && data.id == docId
+      && isValidId(data.ownerId)
+      && data.ownerId == request.auth.uid
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 64
+      && data.notes is string && data.notes.size() <= 500
+      && data.verified is bool
+      && (!data.verified || (hasAllRanges && data.notes.size() >= 3))
+      && isValidRangePair(data, 'idealPhMin', 'idealPhMax', 0, 14)
+      && isValidRangePair(data, 'idealTdsMin', 'idealTdsMax', 0, 10000)
+      && isValidRangePair(data, 'idealTempMin', 'idealTempMax', -10, 80)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReading(data, docId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'sectionId', 'ph', 'tds', 'temperature', 'timestamp', 'source'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'sectionId', 'ph', 'tds', 'temperature', 'timestamp', 'source'
+      ])
+      && isValidId(data.id)
+      && data.id == docId
+      && isValidId(data.ownerId)
+      && data.ownerId == request.auth.uid
+      && isValidId(data.sectionId)
+      && data.ph is number && data.ph >= 0 && data.ph <= 14
+      && data.tds is number && data.tds >= 0 && data.tds <= 10000
+      && data.temperature is number && data.temperature >= -10 && data.temperature <= 80
+      && data.timestamp is timestamp
+      && data.source is string && data.source in ['simulated', 'sensor'];
+    }
+
+    function isValidAlert(data, docId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'sectionId', 'parameter', 'value', 'message', 'timestamp', 'resolved'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'sectionId', 'parameter', 'value', 'message', 'timestamp', 'resolved'
+      ])
+      && isValidId(data.id)
+      && data.id == docId
+      && isValidId(data.ownerId)
+      && data.ownerId == request.auth.uid
+      && isValidId(data.sectionId)
+      && data.parameter is string && data.parameter in ['pH', 'TDS', 'Temperature']
+      && data.value is number && data.value >= -10 && data.value <= 10000
+      && data.message is string && data.message.size() >= 1 && data.message.size() <= 240
+      && data.timestamp is timestamp
+      && data.resolved is bool;
+    }
+
+    // --- Collection Rules ---
+    match /sections/{sectionId} {
+      allow get: if isValidId(sectionId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedAccount() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedAccount()
+        && isValidId(sectionId)
+        && isValidSection(incoming(), sectionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().waterChangedAt == request.time;
+
+      allow update: if isVerifiedAccount()
+        && isValidId(sectionId)
+        && isValidSection(incoming(), sectionId)
+        && isOwner(existing().ownerId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'birdSpecies', 'birdCount', 'updatedAt']) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['waterChangedAt', 'updatedAt']) &&
+            incoming().waterChangedAt == request.time
+          )
+        );
+
+      allow delete: if isValidId(sectionId) && isOwner(existing().ownerId);
+    }
+
+    match /species/{speciesId} {
+      allow get: if isValidId(speciesId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedAccount() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedAccount()
+        && isValidId(speciesId)
+        && isValidSpecies(incoming(), speciesId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedAccount()
+        && isValidId(speciesId)
+        && isValidSpecies(incoming(), speciesId)
+        && isOwner(existing().ownerId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'idealPhMin', 'idealPhMax', 'idealTdsMin', 'idealTdsMax',
+          'idealTempMin', 'idealTempMax', 'notes', 'verified', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(speciesId) && isOwner(existing().ownerId);
+    }
+
+    match /readings/{readingId} {
+      allow get: if isValidId(readingId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedAccount() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedAccount()
+        && isValidId(readingId)
+        && isValidReading(incoming(), readingId)
+        && incoming().timestamp == request.time
+        && exists(/databases/$(database)/documents/sections/$(incoming().sectionId))
+        && get(/databases/$(database)/documents/sections/$(incoming().sectionId)).data.ownerId == request.auth.uid;
+
+      allow update: if false;
+      allow delete: if isValidId(readingId) && isOwner(existing().ownerId);
+    }
+
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedAccount() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedAccount()
+        && isValidId(alertId)
+        && isValidAlert(incoming(), alertId)
+        && incoming().timestamp == request.time
+        && incoming().resolved == false
+        && exists(/databases/$(database)/documents/sections/$(incoming().sectionId))
+        && get(/databases/$(database)/documents/sections/$(incoming().sectionId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerifiedAccount()
+        && isValidId(alertId)
+        && isValidAlert(incoming(), alertId)
+        && isOwner(existing().ownerId)
+        && existing().resolved == false
+        && incoming().resolved == true
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().sectionId == existing().sectionId
+        && incoming().parameter == existing().parameter
+        && incoming().value == existing().value
+        && incoming().message == existing().message
+        && incoming().timestamp == existing().timestamp
+        && incoming().diff(existing()).affectedKeys().hasOnly(['resolved']);
+
+      allow delete: if isValidId(alertId) && isOwner(existing().ownerId);
+    }
+  }
+}
